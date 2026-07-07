@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 500">
+  <rect width="1500" height="500" fill="#000000"/>
+  <g transform="translate(120,130) scale(1.0)">
+    <path d="M120 40 C136 64 156 78 156 108 A36 36 0 1 1 84 108 C84 78 104 64 120 40 Z" fill="#FFFFFF"/>
+    <path d="M120 84 C128 96 138 103 138 117 A18 18 0 1 1 102 117 C102 103 112 96 120 84 Z" fill="#2F6BFF"/>
+    <rect x="103" y="150" width="34" height="46" rx="7" fill="#FFFFFF"/>
+    <rect x="116.5" y="196" width="7" height="18" rx="3.5" fill="#FFFFFF"/></g>
+  <text x="330" y="268" font-family="Space Grotesk" font-weight="700" font-size="92" fill="#FFFFFF" letter-spacing="-2">Lighterboard</text>
+  <text x="334" y="326" font-family="Space Grotesk" font-size="30" fill="#8A8F98">Live positions · liquidations · whales on Lighter</text>
+  <rect x="334" y="356" width="150" height="4" rx="2" fill="#2F6BFF"/>
+  <rect x="1090" y="404" width="22" height="22" rx="5" fill="#00C689" opacity="1.00"/><rect x="1120" y="404" width="22" height="22" rx="5" fill="#00C689" opacity="0.85"/><rect x="1150" y="404" width="22" height="22" rx="5" fill="#00C689" opacity="0.69"/><rect x="1180" y="404" width="22" height="22" rx="5" fill="#00C689" opacity="0.54"/><rect x="1210" y="404" width="22" height="22" rx="5" fill="#00C689" opacity="0.38"/><rect x="1240" y="404" width="22" height="22" rx="5" fill="#00C689" opacity="0.23"/><rect x="1270" y="404" width="22" height="22" rx="5" fill="#FF5A63" opacity="0.23"/><rect x="1300" y="404" width="22" height="22" rx="5" fill="#FF5A63" opacity="0.38"/><rect x="1330" y="404" width="22" height="22" rx="5" fill="#FF5A63" opacity="0.54"/><rect x="1360" y="404" width="22" height="22" rx="5" fill="#FF5A63" opacity="0.69"/><rect x="1390" y="404" width="22" height="22" rx="5" fill="#FF5A63" opacity="0.85"/><rect x="1420" y="404" width="22" height="22" rx="5" fill="#FF5A63" opacity="1.00"/>
+</svg>

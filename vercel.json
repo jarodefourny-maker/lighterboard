@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/lighter-api/:path*", "destination": "https://mainnet.zklighter.elliot.ai/:path*" }
+  ]
+}

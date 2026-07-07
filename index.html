@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lighterboard · Lighter Position Tracker</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='black'/><path d='M50 18c8 10 14 17 14 27a14 14 0 1 1-28 0c0-10 6-17 14-27z' fill='white'/><rect x='44' y='62' width='12' height='22' rx='4' fill='white'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Lighter's monochrome identity, light rendition */
+  --bg:#FFFFFF; --bg2:#F7F8FA; --card:#FFFFFF; --ink:#0A0A0A; --muted:#6B7280;
+  --line:#E7E9EE; --line-soft:#F1F3F6;
+  --accent:#2F6BFF; --accent-soft:#EBF1FF;
+  --long:#00A876; --long-soft:#E3F7F0;
+  --short:#F0424C; --short-soft:#FDEAEC;
+  --glow:rgba(47,107,255,.12);
+  --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+  --body:'Inter',system-ui,-apple-system,sans-serif;
+  --disp:'Space Grotesk','Inter',system-ui,sans-serif;
+}
+[data-theme="dark"]{
+  /* Lighter black — matches app.lighter.xyz (#000 theme) */
+  --bg:#000000; --bg2:#0B0B0D; --card:#0E0E11; --ink:#F2F3F5; --muted:#8A8F98;
+  --line:#1E1F24; --line-soft:#17181C;
+  --accent:#5E8BFF; --accent-soft:#101B33;
+  --long:#00C689; --long-soft:#07231B;
+  --short:#FF5A63; --short-soft:#2A1013;
+  --glow:rgba(94,139,255,.18);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scrollbar-gutter:stable}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.45;transition:background .25s,color .25s}
+a{color:inherit}
+button{font-family:inherit;cursor:pointer}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+
+/* header */
+header{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.hbar{display:flex;align-items:center;gap:14px;height:60px}
+.logo{display:flex;align-items:center;gap:10px;font-family:var(--disp);font-weight:700;font-size:20px;letter-spacing:-.02em}
+.logo .mark{width:26px;height:26px;border-radius:8px;background:var(--ink);display:grid;place-items:center;flex:none}
+.logo .mark svg{width:14px;height:14px;fill:var(--bg)}
+.logo small{font-family:var(--body);font-weight:500;font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-top:4px}
+.hbtns{margin-left:auto;display:flex;align-items:center;gap:10px}
+.theme{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:6px 12px;font-size:12px;font-weight:600}
+.theme:hover{border-color:var(--ink)}
+.conn{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:#B9BDC7;transition:background .3s}
+.dot.live{background:var(--long);box-shadow:0 0 0 4px color-mix(in srgb,var(--long) 18%,transparent);animation:pulse 2s infinite}
+.dot.err{background:var(--short)}
+@keyframes pulse{50%{box-shadow:0 0 0 7px transparent}}
+
+/* ticker strip */
+.strip{border-bottom:1px solid var(--line);background:var(--bg2);overflow:hidden;white-space:nowrap}
+.strip-inner{display:inline-flex;gap:26px;padding:8px 20px;animation:marquee 60s linear infinite}
+.strip:hover .strip-inner{animation-play-state:paused}
+@keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion: reduce){.strip-inner{animation:none}}
+.tick{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.tick b{color:var(--ink);font-weight:600}
+.up{color:var(--long)} .dn{color:var(--short)}
+
+/* stat cards */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.stat .v{font-family:var(--disp);font-size:22px;font-weight:700;margin-top:4px}
+.stat .s{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:2px}
+
+/* tabs */
+.tabs{display:flex;gap:6px;margin:6px 0 16px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:99px;padding:8px 18px;font-size:13px;font-weight:600;transition:.15s}
+.tab:hover{color:var(--ink)}
+.tab.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.tab .n{font-family:var(--mono);font-size:11px;opacity:.7;margin-left:6px}
+
+/* panels & tables */
+.panel{display:none;padding-bottom:60px}
+.panel.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.card + .card{margin-top:16px}
+.card-h{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+.card-h h2{font-family:var(--disp);font-size:15px;font-weight:700;letter-spacing:-.01em}
+.card-h .hint{font-size:12px;color:var(--muted)}
+.card-h .right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;text-align:right;padding:9px 14px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:9px 14px;border-bottom:1px solid var(--line-soft);font-family:var(--mono);font-size:12.5px;text-align:right;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:var(--bg2)}
+.sym{font-family:var(--body);font-weight:600;font-size:13px}
+.side{display:inline-block;font-family:var(--body);font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px}
+.side.L{background:var(--long-soft);color:var(--long)}
+.side.S{background:var(--short-soft);color:var(--short)}
+.acct{font-family:var(--mono);font-size:12px;color:var(--ink);text-decoration:none;border-bottom:1px dashed var(--line)}
+.acct:hover{color:var(--accent);border-color:var(--accent)}
+.pos{color:var(--long)} .neg{color:var(--short)}
+.liqpx{color:var(--accent)}
+.empty{padding:44px 20px;text-align:center;color:var(--muted);font-size:13px}
+.empty b{display:block;font-family:var(--disp);font-size:15px;color:var(--ink);margin-bottom:6px}
+
+/* liq tape */
+.tape{display:flex;gap:8px;overflow-x:auto;padding:12px 18px;scrollbar-width:thin}
+.chip{flex:0 0 auto;display:flex;flex-direction:column;gap:2px;border-radius:12px;padding:8px 12px;font-family:var(--mono);font-size:11.5px;border:1px solid;animation:pop .35s ease}
+.chip.L{background:var(--short-soft);border-color:color-mix(in srgb,var(--short) 35%,transparent)}
+.chip.S{background:var(--long-soft);border-color:color-mix(in srgb,var(--long) 35%,transparent)}
+.chip .a{font-weight:600;font-size:12.5px}
+.chip .b{color:var(--muted);font-size:10.5px}
+@keyframes pop{from{transform:scale(.85);opacity:0}}
+@media (prefers-reduced-motion: reduce){.chip{animation:none}}
+tr.flash-L{animation:fL 1.2s ease} tr.flash-S{animation:fS 1.2s ease}
+@keyframes fL{from{background:var(--short-soft)}} @keyframes fS{from{background:var(--long-soft)}}
+
+/* heatmap */
+.heat-wrap{padding:14px 18px;overflow-x:auto}
+.heat{min-width:640px}
+.hm-row{display:grid;grid-template-columns:92px 1fr;gap:8px;align-items:center;margin-bottom:3px}
+.hm-lab{font-family:var(--body);font-weight:600;font-size:12px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-cells{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;position:relative}
+.hm-cell{height:22px;border-radius:3px;background:var(--bg2);transition:background .4s}
+.hm-cell.mid{box-shadow:inset -1px 0 0 var(--accent),inset 1px 0 0 var(--accent)}
+.hm-axis{display:grid;grid-template-columns:92px 1fr;gap:8px;margin-top:4px}
+.hm-axis .t{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--muted)}
+
+/* ladder */
+.ladder{padding:16px 18px 20px;position:relative}
+.lrow{display:grid;grid-template-columns:86px 1fr 86px;align-items:center;gap:10px;height:17px}
+.lrow .p{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-align:right}
+.lrow .amt{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.lbar{height:11px;border-radius:6px;transition:width .5s ease;min-width:0}
+.lbar.S{background:linear-gradient(90deg,color-mix(in srgb,var(--short) 70%,white),var(--short))}
+.lbar.L{background:linear-gradient(90deg,color-mix(in srgb,var(--long) 70%,white),var(--long))}
+[data-theme="dark"] .lbar.S{background:linear-gradient(90deg,color-mix(in srgb,var(--short) 55%,black),var(--short))}
+[data-theme="dark"] .lbar.L{background:linear-gradient(90deg,color-mix(in srgb,var(--long) 55%,black),var(--long))}
+.mark-row{display:grid;grid-template-columns:86px 1fr 86px;gap:10px;align-items:center;margin:6px 0}
+.mark-line{height:0;border-top:2px dashed var(--accent)}
+.mark-tag{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--accent);text-align:right}
+.legend{display:flex;gap:16px;padding:0 18px 14px;font-size:11.5px;color:var(--muted);flex-wrap:wrap}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+/* leaderboard */
+.rank{font-family:var(--disp);font-weight:700;color:var(--muted)}
+tr:nth-child(1) .rank{color:var(--accent)}
+.bar-cell{position:relative}
+.pnl-bar{position:absolute;left:0;top:20%;height:60%;border-radius:4px;opacity:.14}
+
+/* wallet */
+.wsearch{display:flex;gap:10px;padding:18px;flex-wrap:wrap}
+.wsearch input{flex:1;min-width:240px;font-family:var(--mono);font-size:13px}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;padding:16px 18px}
+.wstat .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.wstat .v{font-family:var(--disp);font-size:19px;font-weight:700;margin-top:3px}
+.chart-box{padding:10px 18px 18px}
+.chart-box canvas{width:100%;height:220px;display:block}
+.rngs{display:flex;gap:6px}
+.rng{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:8px;padding:5px 11px;font-size:12px;font-weight:600}
+.rng.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.subtabs{display:flex;gap:6px;padding:0 18px 14px;flex-wrap:wrap}
+
+/* controls */
+select,input[type=text],input[type=number]{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-family:var(--body);font-size:13px;color:var(--ink);outline:none}
+select:focus,input:focus{border-color:var(--accent)}
+.btn{background:var(--ink);color:var(--bg);border:none;border-radius:10px;padding:8px 14px;font-size:13px;font-weight:600;transition:.15s}
+.btn:hover{opacity:.85}
+.btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.ghost:hover{border-color:var(--ink)}
+.btn.blue{background:var(--accent);color:#fff}
+
+/* banner */
+.banner{display:none;margin:14px 0 0;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:14px;padding:12px 16px;font-size:13px;align-items:center;gap:12px;flex-wrap:wrap}
+.banner.on{display:flex}
+footer{border-top:1px solid var(--line);padding:22px 0 40px;color:var(--muted);font-size:12px}
+footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+@media(max-width:640px){.hbar{height:52px}.logo{font-size:17px}.stat .v{font-size:18px}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap hbar">
+    <div class="logo">
+      <span class="mark"><svg viewBox="0 0 100 100"><path d="M50 6c14 18 24 30 24 47a24 24 0 1 1-48 0C26 36 36 24 50 6z"/><rect x="41" y="80" width="18" height="16" rx="5"/></svg></span>
+      Lighterboard <small>Lighter tracker</small>
+    </div>
+    <div class="hbtns">
+      <div class="conn"><span class="dot" id="connDot"></span><span id="connTxt">connecting…</span></div>
+      <button class="theme" id="themeBtn" title="Toggle theme">◐ Lighter black</button>
+    </div>
+  </div>
+</header>
+
+<div class="strip"><div class="strip-inner" id="ticker"></div></div>
+
+<main class="wrap">
+  <div class="banner" id="banner">
+    <span id="bannerTxt"></span>
+    <button class="btn ghost" id="retryBtn" style="margin-left:auto">Retry connection</button>
+    <button class="btn" id="demoBtn">Load demo data (simulated)</button>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">24h volume (perps)</div><div class="v" id="stVol">—</div><div class="s">across all Lighter markets</div></div>
+    <div class="stat"><div class="k">Open interest</div><div class="v" id="stOI">—</div><div class="s">sum of tracked markets</div></div>
+    <div class="stat"><div class="k">Liquidations (session)</div><div class="v" id="stLiqN">0</div><div class="s" id="stLiqU">$0 notional</div></div>
+    <div class="stat"><div class="k">Long / short liq split</div><div class="v" id="stSplit">—</div><div class="s">session, by notional</div></div>
+    <div class="stat"><div class="k">Whales tracked</div><div class="v" id="stWhales">0</div><div class="s">live positions monitored</div></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" data-t="liq">Liquidations <span class="n" id="nLiq">0</span></button>
+    <button class="tab" data-t="pos">Whale positions <span class="n" id="nPos">0</span></button>
+    <button class="tab" data-t="lead">Top PnL</button>
+    <button class="tab" data-t="wallet">Wallet search</button>
+    <button class="tab" data-t="mkts">Markets</button>
+  </div>
+
+  <!-- LIQUIDATIONS -->
+  <section class="panel on" id="p-liq">
+    <div class="card">
+      <div class="card-h"><h2>Live liquidation tape</h2><span class="hint">forced closes streaming from the matching engine</span></div>
+      <div class="tape" id="tape"><div class="empty" style="padding:14px">Waiting for the first liquidation…</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">
+        <h2>Liquidation levels</h2>
+        <span class="hint">where tracked positions get liquidated, stacked by notional</span>
+        <div class="right">
+          <select id="ladderMkt"></select>
+          <select id="ladderRange">
+            <option value="0.05">±5%</option>
+            <option value="0.10" selected>±10%</option>
+            <option value="0.25">±25%</option>
+          </select>
+        </div>
+      </div>
+      <div class="ladder" id="ladder"><div class="empty"><b>No levels yet</b>Levels build as whale positions are discovered from live flow, or add accounts in the Positions tab.</div></div>
+      <div class="legend">
+        <span><span class="sw" style="background:var(--short)"></span>Short liq levels (above price)</span>
+        <span><span class="sw" style="background:var(--long)"></span>Long liq levels (below price)</span>
+        <span><span class="sw" style="border-top:2px dashed var(--accent);height:0;width:14px;margin-top:5px;background:none"></span>Mark price</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">
+        <h2>Liquidation heatmap</h2>
+        <span class="hint">liq notional by market × distance from mark price</span>
+        <div class="right">
+          <select id="heatRange">
+            <option value="0.05">±5%</option>
+            <option value="0.10" selected>±10%</option>
+            <option value="0.25">±25%</option>
+          </select>
+        </div>
+      </div>
+      <div class="heat-wrap"><div class="heat" id="heatmap"><div class="empty"><b>Heatmap builds with the whale pool</b>Cells light up where tracked positions would get liquidated — hover any cell for the amount.</div></div></div>
+      <div class="legend">
+        <span><span class="sw" style="background:var(--long)"></span>Long liq clusters (below mark)</span>
+        <span><span class="sw" style="background:var(--short)"></span>Short liq clusters (above mark)</span>
+        <span>Brighter = more notional at that level</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>Recent liquidations</h2>
+        <div class="right"><select id="liqFilter"><option value="all">All markets</option></select></div>
+      </div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Market</th><th>Side liq'd</th><th>Price</th><th>Size</th><th>Notional</th><th>Type</th><th>Time</th></tr></thead>
+        <tbody id="liqBody"><tr><td colspan="7"><div class="empty"><b>Listening…</b>Liquidations appear here the moment they execute on Lighter.</div></td></tr></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- POSITIONS -->
+  <section class="panel" id="p-pos">
+    <div class="card">
+      <div class="card-h">
+        <h2>Whale positions</h2>
+        <span class="hint">every open position across tracked whales · live · <b id="posTotal" style="color:var(--ink)">$0</b> total notional</span>
+        <div class="right">
+          <input type="text" id="addAcct" placeholder="Account index or 0x address" style="width:230px">
+          <button class="btn" id="addBtn">Track account</button>
+        </div>
+      </div>
+      <div class="card-h" style="border-bottom:1px solid var(--line-soft)">
+        <span class="hint">Sort by</span>
+        <select id="posSort">
+          <option value="value" selected>Largest value</option>
+          <option value="new">Newest</option>
+          <option value="upnl">Top uPnL</option>
+          <option value="downl">Worst uPnL</option>
+          <option value="dist">Closest to liquidation</option>
+        </select>
+        <span class="hint">Auto-discovery threshold</span>
+        <select id="whaleMin">
+          <option value="10000">fills ≥ $10k</option>
+          <option value="50000" selected>fills ≥ $50k</option>
+          <option value="100000">fills ≥ $100k</option>
+          <option value="250000">fills ≥ $250k</option>
+        </select>
+        <span class="hint" id="addMsg"></span>
+      </div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Account</th><th>Market</th><th>Side</th><th>Size</th><th>Value</th><th>Entry</th><th>Mark</th><th>Liq price</th><th>Dist.</th><th>uPnL</th></tr></thead>
+        <tbody id="posBody"><tr><td colspan="10"><div class="empty"><b>No positions tracked yet</b>Paste an account index / L1 address above, or wait for whales to show up in the live flow.</div></td></tr></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- LEADERBOARD -->
+  <section class="panel" id="p-lead">
+    <div class="card">
+      <div class="card-h">
+        <h2>Top PnL — tracked accounts</h2>
+        <span class="hint">Lighter has no public global leaderboard API; this ranks every account Lighterboard is watching, live</span>
+        <div class="right"><select id="leadSort"><option value="upnl">Unrealized PnL</option><option value="rpnl">Realized PnL (open pos.)</option><option value="value">Position value</option></select></div>
+      </div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>#</th><th>Account</th><th>Positions</th><th>Position value</th><th>Unrealized PnL</th><th>Realized PnL</th><th>Biggest bag</th></tr></thead>
+        <tbody id="leadBody"><tr><td colspan="7"><div class="empty"><b>Scoreboard fills as accounts are tracked</b>Discovered whales and accounts you add compete here in real time.</div></td></tr></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- WALLET SEARCH -->
+  <section class="panel" id="p-wallet">
+    <div class="card">
+      <div class="card-h"><h2>Wallet search</h2><span class="hint">look up any Lighter trader by L1 address or account index</span></div>
+      <div class="wsearch">
+        <input type="text" id="wInput" placeholder="0x… address or account index (e.g. 281474)">
+        <button class="btn blue" id="wBtn">Search wallet</button>
+        <span class="hint" id="wMsg" style="align-self:center"></span>
+      </div>
+      <div class="subtabs" id="wSubs" style="display:none"></div>
+    </div>
+
+    <div class="card" id="wOverview" style="display:none">
+      <div class="card-h"><h2 id="wTitle">Account</h2><span class="hint" id="wAddr"></span>
+        <div class="right"><button class="btn ghost" id="wTrack">Pin to dashboard ★</button></div></div>
+      <div class="wgrid">
+        <div class="wstat"><div class="k">Collateral</div><div class="v" id="wCol">—</div></div>
+        <div class="wstat"><div class="k">Open positions</div><div class="v" id="wN">—</div></div>
+        <div class="wstat"><div class="k">Position value</div><div class="v" id="wVal">—</div></div>
+        <div class="wstat"><div class="k">Unrealized PnL</div><div class="v" id="wUpnl">—</div></div>
+        <div class="wstat"><div class="k">Est. account value</div><div class="v" id="wTot">—</div></div>
+      </div>
+    </div>
+
+    <div class="card" id="wChartCard" style="display:none">
+      <div class="card-h"><h2>PnL history</h2><span class="hint">from Lighter's /pnl endpoint</span>
+        <div class="right rngs">
+          <button class="rng" data-r="1d">24h</button>
+          <button class="rng on" data-r="1w">7d</button>
+          <button class="rng" data-r="1m">30d</button>
+          <button class="rng" data-r="3m">90d</button>
+        </div></div>
+      <div class="chart-box"><canvas id="wChart" height="220"></canvas></div>
+    </div>
+
+    <div class="card" id="wPosCard" style="display:none">
+      <div class="card-h"><h2>Open positions</h2><span class="hint">live via WebSocket</span></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Market</th><th>Side</th><th>Size</th><th>Value</th><th>Entry</th><th>Mark</th><th>Liq price</th><th>Dist.</th><th>uPnL</th><th>rPnL</th></tr></thead>
+        <tbody id="wPosBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- MARKETS -->
+  <section class="panel" id="p-mkts">
+    <div class="card">
+      <div class="card-h"><h2>Markets</h2><span class="hint">live stats · sorted by 24h volume</span></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Market</th><th>Mark</th><th>24h %</th><th>24h volume</th><th>Open interest</th><th>Funding (est.)</th><th>Liqs (session)</th></tr></thead>
+        <tbody id="mktBody"><tr><td colspan="7"><div class="empty">Loading market stats…</div></td></tr></tbody>
+      </table></div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>Lighterboard — an unofficial, read-only tracker for <a href="https://app.lighter.xyz" target="_blank" rel="noopener">Lighter</a>. Not financial advice.</span>
+  <span>Data: mainnet.zklighter.elliot.ai (WebSocket + REST)</span>
+</div></footer>
+
+<script>
+"use strict";
+/* ============ config ============ */
+const WS_URL = "wss://mainnet.zklighter.elliot.ai/stream";
+const REST_DIRECT = "https://mainnet.zklighter.elliot.ai";
+const REST_PROXY  = "/lighter-api"; // vercel.json / netlify _redirects rewrite (fixes CORS)
+const MAX_TRADE_SUBS = 20;
+const MAX_TRACKED   = 40;
+const RECONNECT_MS  = 4000;
+
+/* ============ state ============ */
+const S = {
+  ws:null, wsOk:false, demo:false,
+  markets:{}, tradeSubs:new Set(),
+  liqs:[], liqTotals:{n:0, usd:0, long:0, short:0, perMkt:{}},
+  accts:{}, ladderMkt:null,
+  wallet:{idxs:[], cur:null, meta:{}, range:"1w"},
+};
+
+/* ============ utils ============ */
+const $ = id => document.getElementById(id);
+const fmtUsd = (v,d) => { v=+v; if(!isFinite(v)) return "—"; const a=Math.abs(v);
+  if(a>=1e9) return "$"+(v/1e9).toFixed(2)+"B"; if(a>=1e6) return "$"+(v/1e6).toFixed(2)+"M";
+  if(a>=1e3) return "$"+(v/1e3).toFixed(1)+"K"; return "$"+v.toFixed(d??2); };
+const fmtPx = v => { v=+v; if(!isFinite(v)) return "—";
+  return v>=1000?v.toLocaleString(undefined,{maximumFractionDigits:1}):v>=1?v.toFixed(2):v.toPrecision(4); };
+const fmtNum = v => (+v).toLocaleString(undefined,{maximumFractionDigits:4});
+const ago = ts => { const s=Math.max(0,(Date.now()-ts)/1000);
+  if(s<60) return Math.floor(s)+"s ago"; if(s<3600) return Math.floor(s/60)+"m ago"; return Math.floor(s/3600)+"h ago"; };
+const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const sign = v => +v>0?"pos":+v<0?"neg":"";
+const short0x = a => a && a.length>12 ? a.slice(0,6)+"…"+a.slice(-4) : (a||"");
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+async function apiGet(path){
+  if(!S.demo){
+    try{ const r = await fetch(REST_DIRECT+path); if(r.ok) return await r.json(); }catch(e){}
+    try{ const r = await fetch(REST_PROXY+path); if(r.ok) return await r.json(); }catch(e){}
+  }
+  throw new Error("REST unreachable — deploy with the included proxy config (see README)");
+}
+
+/* ============ websocket ============ */
+let reconnectTimer=null, keepAlive=null, connectFailTimer=null;
+function connect(){
+  clearTimeout(reconnectTimer);
+  setConn("connecting…", "");
+  try{ S.ws = new WebSocket(WS_URL); }catch(e){ return onDead(); }
+  connectFailTimer = setTimeout(()=>{ if(!S.wsOk) showBanner("Couldn't reach Lighter's live feed. If you're previewing in a sandbox, deploy the app (see README) or try demo data."); }, 7000);
+
+  S.ws.onopen = () => {
+    S.wsOk = true; clearTimeout(connectFailTimer); hideBanner();
+    setConn("live · Lighter mainnet","live");
+    sub("market_stats/all");
+    S.tradeSubs.forEach(id => sub("trade/"+id));
+    Object.keys(S.accts).forEach(i => sub("account_all_positions/"+i));
+    clearInterval(keepAlive);
+    keepAlive = setInterval(()=>{ try{ S.ws.send(JSON.stringify({type:"ping"})); }catch(e){} }, 50000);
+  };
+  S.ws.onmessage = ev => { try{ handle(JSON.parse(ev.data)); }catch(e){} };
+  S.ws.onclose = onDead;
+  S.ws.onerror = () => {};
+}
+function onDead(){
+  if(S.demo) return;
+  S.wsOk=false; clearInterval(keepAlive);
+  setConn("reconnecting…","err");
+  reconnectTimer = setTimeout(connect, RECONNECT_MS);
+}
+function sub(ch){ try{ S.ws.send(JSON.stringify({type:"subscribe",channel:ch})); }catch(e){} }
+function unsub(ch){ try{ S.ws.send(JSON.stringify({type:"unsubscribe",channel:ch})); }catch(e){} }
+function setConn(t,c){ $("connTxt").textContent=t; $("connDot").className="dot "+c; }
+function showBanner(t){ $("bannerTxt").textContent=t; $("banner").classList.add("on"); }
+function hideBanner(){ $("banner").classList.remove("on"); }
+
+/* ============ message routing ============ */
+function handle(m){
+  const t = m.type||"";
+  if(t.endsWith("market_stats")) return onMarketStats(m);
+  if(t.endsWith("/trade"))       return onTrade(m);
+  if(t.includes("account_all_positions")) return onPositions(m);
+}
+
+/* ---- market stats ---- */
+function onMarketStats(m){
+  const ms = m.market_stats; if(!ms) return;
+  const list = ms.symbol!==undefined ? [ms] : Object.values(ms);
+  for(const s of list){
+    S.markets[s.market_id] = Object.assign(S.markets[s.market_id]||{}, {
+      id:s.market_id, symbol:s.symbol, mark:+s.mark_price, index:+s.index_price,
+      change:+s.daily_price_change, vol:+s.daily_quote_token_volume,
+      oi:+s.open_interest, funding:+s.current_funding_rate
+    });
+  }
+  ensureTradeSubs(); renderTicker(); renderStats(); renderMarkets(); fillSelects(); renderLadder(); renderWalletPositions();
+}
+function ensureTradeSubs(){
+  const top = Object.values(S.markets).sort((a,b)=>b.vol-a.vol).slice(0,MAX_TRADE_SUBS);
+  for(const mk of top){ if(!S.tradeSubs.has(mk.id)){ S.tradeSubs.add(mk.id); if(S.wsOk) sub("trade/"+mk.id); } }
+}
+
+/* ---- trades: liquidation feed + whale discovery ---- */
+function onTrade(m){
+  const mid = +(String(m.channel||"").split(":")[1]);
+  const all = [...(m.liquidation_trades||[]), ...(m.trades||[])];
+  const whaleMin = +$("whaleMin").value;
+  for(const tr of all){
+    const usd = +tr.usd_amount;
+    if(tr.type==="liquidation" || tr.type==="deleverage") addLiq(mid, tr);
+    else if(usd >= whaleMin){ autoTrack(tr.ask_account_id); autoTrack(tr.bid_account_id); }
+  }
+}
+function addLiq(mid, tr){
+  if(S.liqs.some(x=>x.id===tr.trade_id_str)) return;
+  const takerIsAsk = tr.is_maker_ask===false; // forced sell ⇒ long liquidated
+  const side = takerIsAsk ? "L" : "S";
+  const liq = { id:tr.trade_id_str, mid, sym:(S.markets[mid]||{}).symbol||("#"+mid),
+    side, price:+tr.price, size:+tr.size, usd:+tr.usd_amount, type:tr.type, ts:tr.timestamp||Date.now(),
+    acct: takerIsAsk ? tr.ask_account_id : tr.bid_account_id };
+  S.liqs.unshift(liq); if(S.liqs.length>400) S.liqs.pop();
+  S.liqTotals.n++; S.liqTotals.usd+=liq.usd;
+  if(side==="L") S.liqTotals.long+=liq.usd; else S.liqTotals.short+=liq.usd;
+  S.liqTotals.perMkt[mid]=(S.liqTotals.perMkt[mid]||0)+1;
+  autoTrack(liq.acct);
+  renderStats(); renderTape(liq); renderLiqTable(); renderMarkets();
+}
+
+/* ---- account tracking ---- */
+function autoTrack(idx){
+  if(idx===undefined||idx===null||idx<0) return;
+  if(S.accts[idx]){ S.accts[idx].seen=Date.now(); return; }
+  const autoIdxs = Object.values(S.accts).filter(a=>!a.manual).sort((a,b)=>a.seen-b.seen);
+  if(Object.keys(S.accts).length >= MAX_TRACKED && autoIdxs.length){
+    const old = autoIdxs[0]; unsub("account_all_positions/"+old.idx); delete S.accts[old.idx];
+  }
+  S.accts[idx] = {idx, manual:false, positions:{}, seen:Date.now()};
+  if(S.wsOk) sub("account_all_positions/"+idx);
+  renderStats();
+}
+function pinAccount(i){
+  S.accts[i] = Object.assign(S.accts[i]||{idx:i,positions:{},seen:Date.now()},{manual:true});
+  if(S.wsOk) sub("account_all_positions/"+i);
+  renderStats();
+}
+async function resolveInput(raw){
+  raw = raw.trim();
+  if(!raw) throw new Error("Enter an account index or 0x address");
+  if(raw.startsWith("0x")){
+    const j = await apiGet("/api/v1/accountsByL1Address?l1_address="+raw);
+    let idxs = (j.sub_accounts||j.accounts||[]).map(a=>a.index??a.account_index).filter(v=>v!==undefined);
+    if(!idxs.length && j.account_index!==undefined) idxs=[j.account_index];
+    if(!idxs.length) throw new Error("No Lighter account found for that address");
+    return {idxs, addr:raw};
+  }
+  if(!/^\d+$/.test(raw)) throw new Error("Enter a numeric account index or an 0x address");
+  return {idxs:[+raw], addr:null};
+}
+async function manualTrack(raw){
+  $("addMsg").textContent = "Looking up…";
+  try{
+    const {idxs} = await resolveInput(raw);
+    idxs.forEach(pinAccount);
+    $("addMsg").textContent = "Tracking account "+idxs.join(", ");
+    $("addAcct").value="";
+  }catch(e){ $("addMsg").textContent = e.message; }
+}
+function onPositions(m){
+  const idx = +(String(m.channel||"").split(":")[1]);
+  const a = S.accts[idx]; if(!a) return;
+  const pos = m.positions||{};
+  if((m.type||"").startsWith("subscribed")) a.positions={};
+  for(const [mid,p] of Object.entries(pos)){
+    if(!p || +p.position===0){ delete a.positions[mid]; continue; }
+    p._ts = Date.now();
+    a.positions[mid]=p;
+  }
+  a.seen=Date.now();
+  renderPositions(); renderLeaderboard(); renderLadder(); renderWalletPositions();
+}
+
+/* ============ wallet search ============ */
+async function walletSearch(raw){
+  $("wMsg").textContent = "Searching…";
+  try{
+    const {idxs, addr} = await resolveInput(raw);
+    S.wallet.idxs = idxs;
+    idxs.forEach(i=>{ S.wallet.meta[i] = S.wallet.meta[i]||{}; if(addr) S.wallet.meta[i].addr=addr; pinAccount(i); });
+    renderWalletSubtabs();
+    await selectWallet(idxs[0]);
+    $("wMsg").textContent = idxs.length>1 ? idxs.length+" sub-accounts found" : "";
+  }catch(e){ $("wMsg").textContent = e.message; }
+}
+function renderWalletSubtabs(){
+  const el=$("wSubs");
+  if(S.wallet.idxs.length<=1){ el.style.display="none"; return; }
+  el.style.display="flex";
+  el.innerHTML = S.wallet.idxs.map(i=>`<button class="rng ${i===S.wallet.cur?'on':''}" data-w="${i}">Account #${i}</button>`).join("");
+  el.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>selectWallet(+b.dataset.w));
+}
+async function selectWallet(idx){
+  S.wallet.cur = idx; renderWalletSubtabs();
+  $("wOverview").style.display=""; $("wPosCard").style.display=""; $("wChartCard").style.display="";
+  $("wTitle").textContent = "Account #"+idx;
+  // account meta via REST (collateral etc.) — best effort
+  try{
+    const j = await apiGet("/api/v1/account?by=index&value="+idx);
+    const acc = (j.accounts&&j.accounts[0]) || j.account || j;
+    const meta = S.wallet.meta[idx] = S.wallet.meta[idx]||{};
+    meta.collateral = +acc.collateral || +acc.available_balance || null;
+    meta.addr = meta.addr || acc.l1_address || "";
+    // seed positions from REST snapshot so the table isn't empty before WS lands
+    const a = S.accts[idx];
+    if(a && (acc.positions||[]).length && !Object.keys(a.positions).length)
+      for(const p of acc.positions) if(+p.position!==0) a.positions[p.market_id]=p;
+  }catch(e){}
+  renderWalletOverview(); renderWalletPositions();
+  loadPnl(idx, S.wallet.range);
+}
+function walletAgg(idx){
+  const a=S.accts[idx]; const ps=a?Object.values(a.positions):[];
+  return { n:ps.length,
+    val:ps.reduce((s,p)=>s+ +p.position_value,0),
+    upnl:ps.reduce((s,p)=>s+ +p.unrealized_pnl,0),
+    rpnl:ps.reduce((s,p)=>s+ +p.realized_pnl,0), ps };
+}
+function renderWalletOverview(){
+  const idx=S.wallet.cur; if(idx===null) return;
+  const meta=S.wallet.meta[idx]||{}, g=walletAgg(idx);
+  $("wAddr").textContent = meta.addr?short0x(meta.addr):"";
+  $("wCol").textContent  = meta.collateral!=null?fmtUsd(meta.collateral):"—";
+  $("wN").textContent = g.n;
+  $("wVal").textContent = fmtUsd(g.val);
+  $("wUpnl").innerHTML = `<span class="${sign(g.upnl)}">${fmtUsd(g.upnl)}</span>`;
+  $("wTot").textContent = meta.collateral!=null?fmtUsd(meta.collateral+g.upnl):"—";
+}
+function renderWalletPositions(){
+  const idx=S.wallet.cur; if(idx===null) return;
+  const {ps}=walletAgg(idx);
+  renderWalletOverview();
+  $("wPosBody").innerHTML = ps.length ? ps.sort((x,y)=>+y.position_value-+x.position_value).map(p=>{
+    const long=p.sign>0, mark=(S.markets[p.market_id]||{}).mark, liq=+p.liquidation_price;
+    const dist=(mark&&liq)?Math.abs(mark-liq)/mark*100:null;
+    return `<tr><td><span class="sym">${esc(p.symbol)}</span></td>
+      <td><span class="side ${long?'L':'S'}">${long?'LONG':'SHORT'}</span></td>
+      <td>${fmtNum(p.position)}</td><td><b>${fmtUsd(p.position_value)}</b></td>
+      <td>${fmtPx(p.avg_entry_price)}</td><td>${mark?fmtPx(mark):"—"}</td>
+      <td class="liqpx">${liq?fmtPx(liq):"—"}</td>
+      <td class="${dist!==null&&dist<5?'neg':''}">${dist!==null?dist.toFixed(1)+"%":"—"}</td>
+      <td class="${sign(p.unrealized_pnl)}">${fmtUsd(p.unrealized_pnl)}</td>
+      <td class="${sign(p.realized_pnl)}">${fmtUsd(p.realized_pnl)}</td></tr>`;
+  }).join("") : `<tr><td colspan="10"><div class="empty">No open positions.</div></td></tr>`;
+}
+/* PnL chart */
+const RANGES={ "1d":{res:"15m",ms:864e5}, "1w":{res:"1h",ms:6048e5}, "1m":{res:"4h",ms:2592e6}, "3m":{res:"1d",ms:7776e6} };
+async function loadPnl(idx, range){
+  const cv=$("wChart"); drawChart(cv,[],"loading…");
+  const r=RANGES[range], end=Date.now(), start=end-r.ms;
+  try{
+    const j = await apiGet(`/api/v1/pnl?by=index&value=${idx}&resolution=${r.res}&start_timestamp=${start}&end_timestamp=${end}&count_back=0&ignore_transfers=false`);
+    const raw = j.pnl || j.pnls || j.entries || j.data || [];
+    const pts = raw.map(e=>({t:+(e.timestamp??e.t), v:+(e.value??e.pnl??e.v)})).filter(p=>isFinite(p.t)&&isFinite(p.v));
+    if(S.wallet.cur!==idx||S.wallet.range!==range) return; // stale
+    drawChart(cv, pts, pts.length?null:"No PnL history returned for this range.");
+  }catch(e){ drawChart(cv,[],"PnL history unavailable ("+e.message+")"); }
+}
+function drawChart(cv, pts, note){
+  const dpr=window.devicePixelRatio||1, W=cv.clientWidth||800, H=220;
+  cv.width=W*dpr; cv.height=H*dpr;
+  const c=cv.getContext("2d"); c.scale(dpr,dpr); c.clearRect(0,0,W,H);
+  c.font="11px "+cssVar("--mono").split(",")[0].replace(/'/g,"");
+  if(note){ c.fillStyle=cssVar("--muted"); c.textAlign="center"; c.fillText(note,W/2,H/2); return; }
+  const P={l:56,r:12,t:12,b:22};
+  const vs=pts.map(p=>p.v), min=Math.min(...vs,0), max=Math.max(...vs,0), span=(max-min)||1;
+  const x=i=>P.l+(W-P.l-P.r)*i/Math.max(pts.length-1,1);
+  const y=v=>P.t+(H-P.t-P.b)*(1-(v-min)/span);
+  // grid + labels
+  c.strokeStyle=cssVar("--line-soft"); c.fillStyle=cssVar("--muted"); c.textAlign="right";
+  for(let g=0;g<=3;g++){ const v=min+span*g/3, yy=y(v);
+    c.beginPath(); c.moveTo(P.l,yy); c.lineTo(W-P.r,yy); c.stroke(); c.fillText(fmtUsd(v),P.l-8,yy+4); }
+  // zero line
+  if(min<0&&max>0){ c.strokeStyle=cssVar("--muted"); c.setLineDash([4,4]);
+    c.beginPath(); c.moveTo(P.l,y(0)); c.lineTo(W-P.r,y(0)); c.stroke(); c.setLineDash([]); }
+  // area + line
+  const up = pts[pts.length-1].v>=pts[0].v;
+  const col = cssVar(up?"--long":"--short");
+  const grad=c.createLinearGradient(0,P.t,0,H-P.b);
+  grad.addColorStop(0,col+"33"); grad.addColorStop(1,col+"00");
+  c.beginPath(); pts.forEach((p,i)=>i?c.lineTo(x(i),y(p.v)):c.moveTo(x(0),y(p.v)));
+  c.strokeStyle=col; c.lineWidth=2; c.stroke();
+  c.lineTo(x(pts.length-1),H-P.b); c.lineTo(x(0),H-P.b); c.closePath(); c.fillStyle=grad; c.fill();
+  // time labels
+  c.fillStyle=cssVar("--muted"); c.textAlign="center";
+  [0,0.5,1].forEach(f=>{ const p=pts[Math.round((pts.length-1)*f)];
+    c.fillText(new Date(p.t).toLocaleDateString(undefined,{month:"short",day:"numeric"}),x(Math.round((pts.length-1)*f)),H-6); });
+}
+
+/* ============ rendering ============ */
+function renderTicker(){
+  const mk = Object.values(S.markets).sort((a,b)=>b.vol-a.vol).slice(0,18);
+  if(!mk.length) return;
+  const html = mk.map(m=>`<span class="tick"><b>${esc(m.symbol)}</b> ${fmtPx(m.mark)} <span class="${m.change>=0?'up':'dn'}">${m.change>=0?'+':''}${(m.change||0).toFixed(2)}%</span></span>`).join("");
+  $("ticker").innerHTML = html + html;
+}
+function renderStats(){
+  const ms = Object.values(S.markets);
+  if(ms.length){
+    $("stVol").textContent = fmtUsd(ms.reduce((s,m)=>s+(m.vol||0),0));
+    $("stOI").textContent  = fmtUsd(ms.reduce((s,m)=>s+(m.oi||0),0));
+  }
+  $("stLiqN").textContent = S.liqTotals.n;
+  $("stLiqU").textContent = fmtUsd(S.liqTotals.usd)+" notional";
+  const tot = S.liqTotals.long + S.liqTotals.short;
+  $("stSplit").innerHTML = tot? `<span class="neg">${Math.round(S.liqTotals.long/tot*100)}%</span> / <span class="pos">${Math.round(S.liqTotals.short/tot*100)}%</span>` : "—";
+  $("stWhales").textContent = Object.keys(S.accts).length;
+  $("nLiq").textContent = S.liqTotals.n;
+  $("nPos").textContent = Object.values(S.accts).reduce((s,a)=>s+Object.keys(a.positions).length,0);
+}
+function renderTape(newLiq){
+  const tape = $("tape");
+  if(tape.querySelector(".empty")) tape.innerHTML="";
+  const d = document.createElement("div");
+  d.className = "chip "+newLiq.side;
+  d.innerHTML = `<span class="a">${esc(newLiq.sym)} · ${newLiq.side==="L"?"Long":"Short"} liq'd</span>
+                 <span>${fmtUsd(newLiq.usd)} @ ${fmtPx(newLiq.price)}</span>
+                 <span class="b">${newLiq.type} · acct ${newLiq.acct??"?"}</span>`;
+  tape.prepend(d);
+  while(tape.children.length>30) tape.lastChild.remove();
+}
+function renderLiqTable(){
+  const f = $("liqFilter").value;
+  const rows = S.liqs.filter(l=>f==="all"||String(l.mid)===f).slice(0,80);
+  if(!rows.length) return;
+  $("liqBody").innerHTML = rows.map((l,i)=>`
+    <tr class="${i===0?'flash-'+l.side:''}">
+      <td><span class="sym">${esc(l.sym)}</span></td>
+      <td><span class="side ${l.side}">${l.side==="L"?"LONG":"SHORT"}</span></td>
+      <td>${fmtPx(l.price)}</td><td>${fmtNum(l.size)}</td>
+      <td><b>${fmtUsd(l.usd)}</b></td>
+      <td style="color:var(--muted)">${esc(l.type)}</td>
+      <td style="color:var(--muted)">${ago(l.ts)}</td>
+    </tr>`).join("");
+}
+function allPositions(){
+  const out=[];
+  for(const a of Object.values(S.accts))
+    for(const p of Object.values(a.positions)) out.push({a,p});
+  return out;
+}
+function renderPositions(){
+  const key = $("posSort").value;
+  const liqDist = ({p}) => { const mk=(S.markets[p.market_id]||{}).mark, lq=+p.liquidation_price;
+    return (mk&&lq&&isFinite(lq))? Math.abs(mk-lq)/mk : Infinity; };
+  const sorters = {
+    value:(x,y)=>(+y.p.position_value)-(+x.p.position_value),
+    new:  (x,y)=>(y.p._ts||0)-(x.p._ts||0),
+    upnl: (x,y)=>(+y.p.unrealized_pnl)-(+x.p.unrealized_pnl),
+    downl:(x,y)=>(+x.p.unrealized_pnl)-(+y.p.unrealized_pnl),
+    dist: (x,y)=>liqDist(x)-liqDist(y),
+  };
+  const all = allPositions().sort(sorters[key]||sorters.value);
+  const rows = all.slice(0,200);
+  renderStats();
+  $("posTotal").textContent = fmtUsd(all.reduce((s,r)=>s+ +r.p.position_value,0));
+  if(!rows.length) return;
+  $("posBody").innerHTML = rows.map(({a,p})=>{
+    const long = p.sign>0, mark = (S.markets[p.market_id]||{}).mark;
+    const liq = +p.liquidation_price;
+    const dist = (mark&&liq)? Math.abs(mark-liq)/mark*100 : null;
+    return `<tr>
+      <td><a class="acct" href="https://scan.lighter.xyz/account/${a.idx}" target="_blank" rel="noopener">#${a.idx}${a.manual?" ★":""}</a></td>
+      <td><span class="sym">${esc(p.symbol)}</span></td>
+      <td><span class="side ${long?'L':'S'}">${long?'LONG':'SHORT'}</span></td>
+      <td>${fmtNum(p.position)}</td>
+      <td><b>${fmtUsd(p.position_value)}</b></td>
+      <td>${fmtPx(p.avg_entry_price)}</td>
+      <td>${mark?fmtPx(mark):"—"}</td>
+      <td class="liqpx">${liq?fmtPx(liq):"—"}</td>
+      <td class="${dist!==null&&dist<5?'neg':''}">${dist!==null?dist.toFixed(1)+"%":"—"}</td>
+      <td class="${sign(p.unrealized_pnl)}">${fmtUsd(p.unrealized_pnl)}</td>
+    </tr>`;
+  }).join("");
+}
+function renderLeaderboard(){
+  const key = $("leadSort").value;
+  const rows = Object.values(S.accts).map(a=>{
+    const ps = Object.values(a.positions);
+    const upnl = ps.reduce((s,p)=>s+ +p.unrealized_pnl,0);
+    const rpnl = ps.reduce((s,p)=>s+ +p.realized_pnl,0);
+    const val  = ps.reduce((s,p)=>s+ +p.position_value,0);
+    const big  = ps.sort((x,y)=>+y.position_value-+x.position_value)[0];
+    return {a,upnl,rpnl,val,big,n:ps.length};
+  }).filter(r=>r.n>0);
+  rows.sort((x,y)=> key==="value"? y.val-x.val : key==="rpnl"? y.rpnl-x.rpnl : y.upnl-x.upnl);
+  if(!rows.length) return;
+  const maxAbs = Math.max(...rows.map(r=>Math.abs(r.upnl)),1);
+  $("leadBody").innerHTML = rows.slice(0,50).map((r,i)=>`
+    <tr>
+      <td class="rank">${i+1}</td>
+      <td><a class="acct" href="https://scan.lighter.xyz/account/${r.a.idx}" target="_blank" rel="noopener">#${r.a.idx}${r.a.manual?" ★":""}</a></td>
+      <td>${r.n}</td><td>${fmtUsd(r.val)}</td>
+      <td class="bar-cell ${sign(r.upnl)}"><span class="pnl-bar" style="width:${Math.abs(r.upnl)/maxAbs*100}%;background:${r.upnl>=0?'var(--long)':'var(--short)'}"></span><b>${fmtUsd(r.upnl)}</b></td>
+      <td class="${sign(r.rpnl)}">${fmtUsd(r.rpnl)}</td>
+      <td>${r.big?esc(r.big.symbol)+" · "+fmtUsd(r.big.position_value):"—"}</td>
+    </tr>`).join("");
+}
+function renderMarkets(){
+  const mk = Object.values(S.markets).sort((a,b)=>b.vol-a.vol);
+  if(!mk.length) return;
+  $("mktBody").innerHTML = mk.map(m=>`<tr>
+    <td><span class="sym">${esc(m.symbol)}</span></td>
+    <td>${fmtPx(m.mark)}</td>
+    <td class="${m.change>=0?'pos':'neg'}">${m.change>=0?'+':''}${(m.change||0).toFixed(2)}%</td>
+    <td>${fmtUsd(m.vol)}</td><td>${fmtUsd(m.oi)}</td>
+    <td class="${sign(m.funding)}">${isFinite(m.funding)?(m.funding).toFixed(4)+"%":"—"}</td>
+    <td>${S.liqTotals.perMkt[m.id]||0}</td>
+  </tr>`).join("");
+}
+function fillSelects(){
+  const mk = Object.values(S.markets).sort((a,b)=>b.vol-a.vol);
+  if(!mk.length) return;
+  const lm=$("ladderMkt"), lf=$("liqFilter");
+  if(lm.options.length!==mk.length){
+    const cur = S.ladderMkt ?? mk[0].id; S.ladderMkt = cur;
+    lm.innerHTML = mk.map(m=>`<option value="${m.id}" ${m.id===cur?"selected":""}>${esc(m.symbol)}</option>`).join("");
+    lf.innerHTML = `<option value="all">All markets</option>`+mk.map(m=>`<option value="${m.id}">${esc(m.symbol)}</option>`).join("");
+  }
+}
+function renderLadder(){
+  const mid = S.ladderMkt; const m = S.markets[mid];
+  if(m==null || !m.mark) return;
+  const range = +$("ladderRange").value;
+  const lo = m.mark*(1-range), hi = m.mark*(1+range), BUCKETS=15;
+  const step = (hi-lo)/(BUCKETS*2);
+  const above = new Array(BUCKETS).fill(0), below = new Array(BUCKETS).fill(0);
+  for(const {p} of allPositions()){
+    if(+p.market_id!==+mid) continue;
+    const liq = +p.liquidation_price, val = +p.position_value;
+    if(!isFinite(liq)||liq<=0||!val) continue;
+    if(liq>m.mark && liq<=hi) above[Math.min(BUCKETS-1,Math.floor((liq-m.mark)/step))]+=val;
+    else if(liq<m.mark && liq>=lo) below[Math.min(BUCKETS-1,Math.floor((m.mark-liq)/step))]+=val;
+  }
+  const maxV = Math.max(...above,...below,1);
+  const hasAny = above.some(v=>v)||below.some(v=>v);
+  const row = (i,arr,cls,px) => `<div class="lrow">
+      <span class="p">${fmtPx(px)}</span>
+      <span class="lbar ${cls}" style="width:${arr[i]/maxV*100}%"></span>
+      <span class="amt">${arr[i]?fmtUsd(arr[i]):""}</span></div>`;
+  let html="";
+  for(let i=BUCKETS-1;i>=0;i--) html += row(i,above,"S", m.mark+step*(i+0.5));
+  html += `<div class="mark-row"><span class="mark-tag">${fmtPx(m.mark)}</span><div class="mark-line"></div><span class="p" style="text-align:left;color:var(--accent)">mark</span></div>`;
+  for(let i=0;i<BUCKETS;i++) html += row(i,below,"L", m.mark-step*(i+0.5));
+  if(!hasAny) html += `<div class="empty" style="padding:14px">No tracked positions with liquidation levels in this range yet.</div>`;
+  $("ladder").innerHTML = html;
+  renderHeatmap();
+}
+function renderHeatmap(){
+  const range = +$("heatRange").value, COLS=24, HALF=COLS/2, MAXROWS=12;
+  // aggregate liq notional per market per bucket
+  const grid={}, mkTotals={};
+  for(const {p} of allPositions()){
+    const m=S.markets[p.market_id]; if(!m||!m.mark) continue;
+    const liq=+p.liquidation_price, val=+p.position_value;
+    if(!isFinite(liq)||liq<=0||!val) continue;
+    const rel=(liq-m.mark)/m.mark; if(Math.abs(rel)>range) continue;
+    const col=Math.max(0,Math.min(COLS-1, Math.floor((rel+range)/(2*range)*COLS)));
+    (grid[p.market_id]=grid[p.market_id]||new Array(COLS).fill(0))[col]+=val;
+    mkTotals[p.market_id]=(mkTotals[p.market_id]||0)+val;
+  }
+  const mids=Object.keys(mkTotals).sort((a,b)=>mkTotals[b]-mkTotals[a]).slice(0,MAXROWS);
+  if(!mids.length) return; // keep empty-state message
+  const maxV=Math.max(...mids.flatMap(id=>grid[id]),1);
+  const cell=(v,i)=>{
+    const side = i<HALF ? "--long" : "--short"; // below mark = long liqs
+    const pct = v ? Math.round(12+88*Math.sqrt(v/maxV)) : 0;
+    const bg = v ? `color-mix(in srgb, var(${side}) ${pct}%, var(--bg2))` : "var(--bg2)";
+    const mid = (i===HALF-1||i===HALF) ? " mid" : "";
+    return `<div class="hm-cell${mid}" style="background:${bg}" title="${v?fmtUsd(v)+" liq notional":"—"}"></div>`;
+  };
+  $("heatmap").innerHTML = mids.map(id=>`
+    <div class="hm-row">
+      <span class="hm-lab">${esc((S.markets[id]||{}).symbol||("#"+id))}</span>
+      <div class="hm-cells">${grid[id].map(cell).join("")}</div>
+    </div>`).join("") +
+    `<div class="hm-axis"><span></span><div class="t">
+      <span>-${(range*100).toFixed(0)}%</span><span style="color:var(--accent)">mark</span><span>+${(range*100).toFixed(0)}%</span>
+    </div></div>`;
+}
+
+/* ============ ui wiring ============ */
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===b));
+  document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("on",p.id==="p-"+b.dataset.t));
+}));
+$("ladderMkt").addEventListener("change",e=>{S.ladderMkt=+e.target.value;renderLadder();});
+$("ladderRange").addEventListener("change",renderLadder);
+$("liqFilter").addEventListener("change",renderLiqTable);
+$("posSort").addEventListener("change",renderPositions);
+$("heatRange").addEventListener("change",renderHeatmap);
+$("leadSort").addEventListener("change",renderLeaderboard);
+$("addBtn").addEventListener("click",()=>manualTrack($("addAcct").value));
+$("addAcct").addEventListener("keydown",e=>{if(e.key==="Enter")manualTrack($("addAcct").value);});
+$("wBtn").addEventListener("click",()=>walletSearch($("wInput").value));
+$("wInput").addEventListener("keydown",e=>{if(e.key==="Enter")walletSearch($("wInput").value);});
+$("wTrack").addEventListener("click",()=>{ if(S.wallet.cur!==null){ pinAccount(S.wallet.cur); $("wMsg").textContent="Pinned #"+S.wallet.cur+" to the dashboard."; }});
+document.querySelectorAll(".rngs .rng").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll(".rngs .rng").forEach(x=>x.classList.toggle("on",x===b));
+  S.wallet.range=b.dataset.r;
+  if(S.wallet.cur!==null) loadPnl(S.wallet.cur,S.wallet.range);
+}));
+$("retryBtn").addEventListener("click",()=>{hideBanner();connect();});
+$("themeBtn").addEventListener("click",()=>{
+  const el=document.documentElement;
+  const dark = el.dataset.theme!=="dark";
+  el.dataset.theme = dark?"dark":"";
+  $("themeBtn").textContent = dark?"◑ Light":"◐ Lighter black";
+  if(S.wallet.cur!==null) loadPnl(S.wallet.cur,S.wallet.range); // redraw chart in new colors
+});
+setInterval(renderLiqTable, 15000);
+
+/* ============ demo mode (clearly simulated) ============ */
+$("demoBtn").addEventListener("click",()=>{
+  S.demo=true; try{S.ws&&S.ws.close();}catch(e){}
+  clearTimeout(reconnectTimer);
+  setConn("DEMO — simulated data","err"); hideBanner();
+  const syms=[["ETH",3350],["BTC",97000],["SOL",188],["DOGE",0.31],["HYPE",34],["XRP",2.4],["LINK",21],["AVAX",41]];
+  syms.forEach((s,i)=>S.markets[i]={id:i,symbol:s[0],mark:s[1],index:s[1],change:(Math.random()*8-4),vol:1e8*(8-i)*(1+Math.random()),oi:5e7*(8-i),funding:(Math.random()*0.02-0.01)});
+  fillSelects();renderTicker();renderStats();renderMarkets();
+  let acct=100000;
+  setInterval(()=>{
+    const i=Math.floor(Math.random()*syms.length), m=S.markets[i], long=Math.random()>0.5;
+    const val=5e4+Math.random()*4e6, size=val/m.mark, entry=m.mark*(1+(Math.random()*0.06-0.03));
+    const idx=acct+Math.floor(Math.random()*25); S.accts[idx]=S.accts[idx]||{idx,manual:false,positions:{},seen:Date.now()};
+    S.accts[idx].positions[i]={market_id:i,symbol:m.symbol,sign:long?1:-1,position:size.toFixed(3),position_value:val.toFixed(0),
+      avg_entry_price:entry.toFixed(2),unrealized_pnl:((m.mark-entry)*size*(long?1:-1)).toFixed(0),realized_pnl:((Math.random()*2-0.7)*5e4).toFixed(0),
+      liquidation_price:(m.mark*(long?1-0.04-Math.random()*0.15:1+0.04+Math.random()*0.15)).toFixed(2),
+      initial_margin_fraction:"0.05",open_order_count:0,pending_order_count:0,position_tied_order_count:0,margin_mode:0,allocated_margin:"0",total_discount:"0"};
+    renderPositions();renderLeaderboard();renderLadder();renderWalletPositions();
+  },900);
+  setInterval(()=>{
+    Object.values(S.markets).forEach(m=>m.mark*= (1+(Math.random()*0.002-0.001)));
+    renderTicker();renderLadder();
+    if(Math.random()<0.5){ const i=Math.floor(Math.random()*syms.length), m=S.markets[i];
+      addLiq(i,{trade_id_str:"d"+Math.random(),type:Math.random()<0.9?"liquidation":"deleverage",price:m.mark.toFixed(2),
+        size:(Math.random()*20).toFixed(3),usd_amount:(1e4+Math.random()*9e5).toFixed(0),is_maker_ask:Math.random()>0.5,
+        ask_account_id:acct+Math.floor(Math.random()*25),bid_account_id:acct+Math.floor(Math.random()*25),timestamp:Date.now()});}
+  },1800);
+});
+
+/* ============ boot ============ */
+connect();
+apiGet("/api/v1/orderBookDetails").then(j=>{
+  (j.order_book_details||[]).forEach(d=>{
+    const id=d.market_id; S.markets[id]=Object.assign(S.markets[id]||{},{id,symbol:d.symbol,
+      mark:+(d.last_trade_price||0)||S.markets[id]?.mark, vol:+(d.daily_quote_token_volume||0)||S.markets[id]?.vol||0,
+      change:+(d.daily_price_change||0), oi:S.markets[id]?.oi||0, funding:S.markets[id]?.funding});
+  });
+  ensureTradeSubs();fillSelects();renderTicker();renderMarkets();
+}).catch(()=>{});
+</script>
+</body>
+</html>
