@@ -222,7 +222,14 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
   <!-- LIQUIDATIONS -->
   <section class="panel on" id="p-liq">
     <div class="card">
-      <div class="card-h"><h2>Live liquidation tape</h2><span class="hint">forced closes streaming from the matching engine</span></div>
+      <div class="card-h"><h2>Live liquidation tape</h2><span class="hint">forced closes streaming from the matching engine</span>
+        <div class="right">
+          <select id="tapeMode">
+            <option value="big" selected>Biggest this session</option>
+            <option value="live">Live stream (all)</option>
+          </select>
+        </div>
+      </div>
       <div class="tape" id="tape"><div class="empty" style="padding:14px">Waiting for the first liquidation…</div></div>
     </div>
 
@@ -269,7 +276,20 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 
     <div class="card">
       <div class="card-h"><h2>Recent liquidations</h2>
-        <div class="right"><select id="liqFilter"><option value="all">All markets</option></select></div>
+        <div class="right">
+          <select id="liqSort">
+            <option value="usd" selected>Biggest first</option>
+            <option value="new">Newest first</option>
+          </select>
+          <select id="liqMin">
+            <option value="0">Any size</option>
+            <option value="25000">$25k+</option>
+            <option value="100000" selected>$100k+</option>
+            <option value="250000">$250k+</option>
+            <option value="1000000">$1M+</option>
+          </select>
+          <select id="liqFilter"><option value="all">All markets</option></select>
+        </div>
       </div>
       <div class="tbl-wrap"><table>
         <thead><tr><th>Market</th><th>Side liq'd</th><th>Price</th><th>Size</th><th>Notional</th><th>Type</th><th>Time</th></tr></thead>
@@ -283,7 +303,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
     <div class="card">
       <div class="card-h">
         <h2>Whale positions</h2>
-        <span class="hint">every open position across tracked whales · live · <b id="posTotal" style="color:var(--ink)">$0</b> total notional</span>
+        <span class="hint">traders above the PnL threshold · live · <b id="posTotal" style="color:var(--ink)">$0</b> total notional</span>
         <div class="right">
           <input type="text" id="addAcct" placeholder="Account index or 0x address" style="width:230px">
           <button class="btn" id="addBtn">Track account</button>
@@ -297,6 +317,15 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
           <option value="upnl">Top uPnL</option>
           <option value="downl">Worst uPnL</option>
           <option value="dist">Closest to liquidation</option>
+        </select>
+        <span class="hint">Min |PnL|</span>
+        <select id="pnlMin">
+          <option value="0">Show all</option>
+          <option value="50000">$50k+</option>
+          <option value="100000">$100k+</option>
+          <option value="200000" selected>$200k+ profit or loss</option>
+          <option value="500000">$500k+</option>
+          <option value="1000000">$1M+</option>
         </select>
         <span class="hint">Auto-discovery threshold</span>
         <select id="whaleMin">
@@ -319,8 +348,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
     <div class="card">
       <div class="card-h">
         <h2>Top PnL — tracked accounts</h2>
-        <span class="hint">Lighter has no public global leaderboard API; this ranks every account Lighterboard is watching, live</span>
-        <div class="right"><select id="leadSort"><option value="upnl">Unrealized PnL</option><option value="rpnl">Realized PnL (open pos.)</option><option value="value">Position value</option></select></div>
+        <span class="hint">ranks tracked accounts above the PnL threshold, live · Lighter has no public global leaderboard API</span>
+        <div class="right"><select id="leadSort"><option value="abs" selected>Biggest PnL (±)</option><option value="upnl">Top unrealized PnL</option><option value="downl">Worst unrealized PnL</option><option value="rpnl">Realized PnL (open pos.)</option><option value="value">Position value</option></select></div>
       </div>
       <div class="tbl-wrap"><table>
         <thead><tr><th>#</th><th>Account</th><th>Positions</th><th>Position value</th><th>Unrealized PnL</th><th>Realized PnL</th><th>Biggest bag</th></tr></thead>
@@ -396,9 +425,10 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 const WS_URL = "wss://mainnet.zklighter.elliot.ai/stream";
 const REST_DIRECT = "https://mainnet.zklighter.elliot.ai";
 const REST_PROXY  = "/lighter-api"; // vercel.json / netlify _redirects rewrite (fixes CORS)
-const MAX_TRADE_SUBS = 20;
-const MAX_TRACKED   = 40;
+const MAX_TRADE_SUBS = 40;   // markets watched for liquidations + whale discovery
+const MAX_TRACKED   = 150;   // accounts under live position subscription
 const RECONNECT_MS  = 4000;
+const WHALE_KEEP_USD = 200000; // an account proven this big is never evicted
 
 /* ============ state ============ */
 const S = {
@@ -500,6 +530,10 @@ function onTrade(m){
     const usd = +tr.usd_amount;
     if(tr.type==="liquidation" || tr.type==="deleverage") addLiq(mid, tr);
     else if(usd >= whaleMin){ autoTrack(tr.ask_account_id); autoTrack(tr.bid_account_id); }
+    else if(usd >= whaleMin/5 && Object.keys(S.accts).length < MAX_TRACKED){
+      // free capacity: sample smaller fills too — a big book often trades in small clips
+      autoTrack(tr.ask_account_id); autoTrack(tr.bid_account_id);
+    }
   }
 }
 function addLiq(mid, tr){
@@ -514,18 +548,31 @@ function addLiq(mid, tr){
   if(side==="L") S.liqTotals.long+=liq.usd; else S.liqTotals.short+=liq.usd;
   S.liqTotals.perMkt[mid]=(S.liqTotals.perMkt[mid]||0)+1;
   autoTrack(liq.acct);
-  renderStats(); renderTape(liq); renderLiqTable(); renderMarkets();
+  renderStats(); renderTape(); renderLiqTable(); renderMarkets();
 }
 
 /* ---- account tracking ---- */
+function acctPeak(a){ // biggest thing we've seen this account hold
+  const ps=Object.values(a.positions||{});
+  const val=ps.reduce((s,p)=>s+Math.abs(+p.position_value||0),0);
+  const pnl=ps.reduce((s,p)=>s+Math.abs(+p.unrealized_pnl||0),0);
+  a.peak=Math.max(a.peak||0, val, pnl*5);
+  return a.peak;
+}
 function autoTrack(idx){
   if(idx===undefined||idx===null||idx<0) return;
   if(S.accts[idx]){ S.accts[idx].seen=Date.now(); return; }
-  const autoIdxs = Object.values(S.accts).filter(a=>!a.manual).sort((a,b)=>a.seen-b.seen);
-  if(Object.keys(S.accts).length >= MAX_TRACKED && autoIdxs.length){
-    const old = autoIdxs[0]; unsub("account_all_positions/"+old.idx); delete S.accts[old.idx];
+  if(Object.keys(S.accts).length >= MAX_TRACKED){
+    // evict the least significant non-manual, non-whale account (never a proven whale,
+    // and never one added in the last 30s — it hasn't received position data yet)
+    const now=Date.now();
+    const cands = Object.values(S.accts)
+      .filter(a=>!a.manual && acctPeak(a) < WHALE_KEEP_USD && now-a.seen > 30000)
+      .sort((a,b)=> (acctPeak(a)-acctPeak(b)) || (a.seen-b.seen));
+    if(!cands.length) return; // all slots hold whales or fresh accounts — keep them
+    const old = cands[0]; unsub("account_all_positions/"+old.idx); delete S.accts[old.idx];
   }
-  S.accts[idx] = {idx, manual:false, positions:{}, seen:Date.now()};
+  S.accts[idx] = {idx, manual:false, positions:{}, seen:Date.now(), peak:0};
   if(S.wsOk) sub("account_all_positions/"+idx);
   renderStats();
 }
@@ -707,23 +754,30 @@ function renderStats(){
   $("nLiq").textContent = S.liqTotals.n;
   $("nPos").textContent = Object.values(S.accts).reduce((s,a)=>s+Object.keys(a.positions).length,0);
 }
-function renderTape(newLiq){
-  const tape = $("tape");
-  if(tape.querySelector(".empty")) tape.innerHTML="";
-  const d = document.createElement("div");
-  d.className = "chip "+newLiq.side;
-  d.innerHTML = `<span class="a">${esc(newLiq.sym)} · ${newLiq.side==="L"?"Long":"Short"} liq'd</span>
-                 <span>${fmtUsd(newLiq.usd)} @ ${fmtPx(newLiq.price)}</span>
-                 <span class="b">${newLiq.type} · acct ${newLiq.acct??"?"}</span>`;
-  tape.prepend(d);
-  while(tape.children.length>30) tape.lastChild.remove();
+function renderTape(){
+  const tape = $("tape"), mode = $("tapeMode").value;
+  const list = (mode==="big" ? S.liqs.slice().sort((a,b)=>b.usd-a.usd) : S.liqs).slice(0,30);
+  if(!list.length){
+    tape.innerHTML = `<div class="empty" style="padding:14px">Waiting for the first liquidation…</div>`;
+    return;
+  }
+  tape.innerHTML = list.map(l=>`
+    <div class="chip ${l.side}">
+      <span class="a">${esc(l.sym)} · ${l.side==="L"?"Long":"Short"} liq'd</span>
+      <span>${fmtUsd(l.usd)} @ ${fmtPx(l.price)}</span>
+      <span class="b">${l.type} · acct ${l.acct??"?"} · ${ago(l.ts)}</span>
+    </div>`).join("");
 }
 function renderLiqTable(){
-  const f = $("liqFilter").value;
-  const rows = S.liqs.filter(l=>f==="all"||String(l.mid)===f).slice(0,80);
-  if(!rows.length) return;
+  const f = $("liqFilter").value, min = +$("liqMin").value, sort = $("liqSort").value;
+  let rows = S.liqs.filter(l=>(f==="all"||String(l.mid)===f) && l.usd>=min);
+  rows = (sort==="usd" ? rows.slice().sort((a,b)=>b.usd-a.usd) : rows).slice(0,80);
+  if(!rows.length){
+    $("liqBody").innerHTML = `<tr><td colspan="7"><div class="empty"><b>No liquidations above ${fmtUsd(min)} yet</b>${S.liqTotals.n} seen this session. Lower the size filter to see smaller ones.</div></td></tr>`;
+    return;
+  }
   $("liqBody").innerHTML = rows.map((l,i)=>`
-    <tr class="${i===0?'flash-'+l.side:''}">
+    <tr class="${i===0&&sort==="new"?'flash-'+l.side:''}">
       <td><span class="sym">${esc(l.sym)}</span></td>
       <td><span class="side ${l.side}">${l.side==="L"?"LONG":"SHORT"}</span></td>
       <td>${fmtPx(l.price)}</td><td>${fmtNum(l.size)}</td>
@@ -749,11 +803,21 @@ function renderPositions(){
     downl:(x,y)=>(+x.p.unrealized_pnl)-(+y.p.unrealized_pnl),
     dist: (x,y)=>liqDist(x)-liqDist(y),
   };
-  const all = allPositions().sort(sorters[key]||sorters.value);
+  const minPnl = +$("pnlMin").value;
+  // account-level |uPnL| — a trader qualifies on their total book, not one leg
+  const acctPnl = {};
+  for(const a of Object.values(S.accts))
+    acctPnl[a.idx] = Object.values(a.positions).reduce((s,p)=>s+ +p.unrealized_pnl,0);
+  const all = allPositions()
+    .filter(({a}) => Math.abs(acctPnl[a.idx]||0) >= minPnl)
+    .sort(sorters[key]||sorters.value);
   const rows = all.slice(0,200);
   renderStats();
   $("posTotal").textContent = fmtUsd(all.reduce((s,r)=>s+ +r.p.position_value,0));
-  if(!rows.length) return;
+  if(!rows.length){
+    $("posBody").innerHTML = `<tr><td colspan="10"><div class="empty"><b>No traders above ${fmtUsd(minPnl)} PnL yet</b>${Object.keys(S.accts).length} accounts tracked — none have crossed the threshold. Lower "Min |PnL|" or give discovery a few minutes.</div></td></tr>`;
+    return;
+  }
   $("posBody").innerHTML = rows.map(({a,p})=>{
     const long = p.sign>0, mark = (S.markets[p.market_id]||{}).mark;
     const liq = +p.liquidation_price;
@@ -781,9 +845,15 @@ function renderLeaderboard(){
     const val  = ps.reduce((s,p)=>s+ +p.position_value,0);
     const big  = ps.sort((x,y)=>+y.position_value-+x.position_value)[0];
     return {a,upnl,rpnl,val,big,n:ps.length};
-  }).filter(r=>r.n>0);
-  rows.sort((x,y)=> key==="value"? y.val-x.val : key==="rpnl"? y.rpnl-x.rpnl : y.upnl-x.upnl);
-  if(!rows.length) return;
+  }).filter(r=>r.n>0 && Math.abs(r.upnl) >= +$("pnlMin").value);
+  rows.sort((x,y)=> key==="value"? y.val-x.val : key==="rpnl"? y.rpnl-x.rpnl
+    : key==="downl"? x.upnl-y.upnl
+    : key==="abs"? Math.abs(y.upnl)-Math.abs(x.upnl)
+    : y.upnl-x.upnl);
+  if(!rows.length){
+    $("leadBody").innerHTML = `<tr><td colspan="7"><div class="empty"><b>No traders above ${fmtUsd(+$("pnlMin").value)} PnL yet</b>Threshold is set in the Whale positions tab.</div></td></tr>`;
+    return;
+  }
   const maxAbs = Math.max(...rows.map(r=>Math.abs(r.upnl)),1);
   $("leadBody").innerHTML = rows.slice(0,50).map((r,i)=>`
     <tr>
@@ -886,7 +956,11 @@ document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
 $("ladderMkt").addEventListener("change",e=>{S.ladderMkt=+e.target.value;renderLadder();});
 $("ladderRange").addEventListener("change",renderLadder);
 $("liqFilter").addEventListener("change",renderLiqTable);
+$("liqSort").addEventListener("change",renderLiqTable);
+$("liqMin").addEventListener("change",renderLiqTable);
+$("tapeMode").addEventListener("change",renderTape);
 $("posSort").addEventListener("change",renderPositions);
+$("pnlMin").addEventListener("change",()=>{renderPositions();renderLeaderboard();});
 $("heatRange").addEventListener("change",renderHeatmap);
 $("leadSort").addEventListener("change",renderLeaderboard);
 $("addBtn").addEventListener("click",()=>manualTrack($("addAcct").value));
@@ -907,7 +981,7 @@ $("themeBtn").addEventListener("click",()=>{
   $("themeBtn").textContent = dark?"◑ Light":"◐ Lighter black";
   if(S.wallet.cur!==null) loadPnl(S.wallet.cur,S.wallet.range); // redraw chart in new colors
 });
-setInterval(renderLiqTable, 15000);
+setInterval(()=>{renderLiqTable();renderTape();}, 15000);
 
 /* ============ demo mode (clearly simulated) ============ */
 $("demoBtn").addEventListener("click",()=>{
